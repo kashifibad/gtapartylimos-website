@@ -40,6 +40,7 @@ type Icon = LucideIcon;
 declare global {
   interface Window {
     GTA_PARTY_LIMOS_WEB3FORMS_ACCESS_KEY?: string;
+    GTA_PARTY_LIMOS_QUOTE_WEB3FORMS_ACCESS_KEY?: string;
     GTA_PARTY_LIMOS_GOOGLE_MAPS?: {
       apiKey: string;
       placesEnabled?: boolean;
@@ -734,7 +735,13 @@ services.forEach((service) => {
   routeTitles[`/${service.slug}`] = `${service.title} | GTA Party Limos`;
 });
 
-const getAccessKey = () => window.GTA_PARTY_LIMOS_WEB3FORMS_ACCESS_KEY?.trim() ?? '';
+type Web3FormKind = 'quote' | 'contact';
+
+const getAccessKey = (kind: Web3FormKind) => {
+  const originalKey = window.GTA_PARTY_LIMOS_WEB3FORMS_ACCESS_KEY?.trim() ?? '';
+  if (kind === 'contact') return originalKey;
+  return window.GTA_PARTY_LIMOS_QUOTE_WEB3FORMS_ACCESS_KEY?.trim() || originalKey;
+};
 
 const normalizePath = () => {
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -1840,7 +1847,7 @@ function FormStatus({ status }: { status: 'idle' | 'loading' | 'success' | 'erro
   return <p className="form-status error">Something went wrong. Please call us or try again.</p>;
 }
 
-function useWeb3Form(subject: string) {
+function useWeb3Form(subject: string, kind: Web3FormKind) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -1851,7 +1858,7 @@ function useWeb3Form(subject: string) {
     setStatus('loading');
     await populateDistanceFields(form);
     const formData = new FormData(form);
-    formData.append('access_key', getAccessKey());
+    formData.append('access_key', getAccessKey(kind));
     formData.append('subject', subject);
     formData.append('from_name', String(formData.get('name') || 'GTA Party Limos Website'));
     formData.append('replyto', String(formData.get('email') || ''));
@@ -1873,7 +1880,7 @@ function useWeb3Form(subject: string) {
 }
 
 function QuickQuoteForm({ compact = false, defaultEvent = '' }: { compact?: boolean; defaultEvent?: string }) {
-  const { status, submit } = useWeb3Form('GTA Party Limos - Quick Quote Request');
+  const { status, submit } = useWeb3Form('GTA Party Limos - Quick Quote Request', 'quote');
   const [returnTripRequired, setReturnTripRequired] = useState('');
   const pickupRef = useRef<HTMLInputElement>(null);
   const destinationRef = useRef<HTMLInputElement>(null);
@@ -1991,7 +1998,7 @@ function QuickQuoteForm({ compact = false, defaultEvent = '' }: { compact?: bool
 }
 
 function BookingForm() {
-  const { status, submit } = useWeb3Form('GTA Party Limos - Full Booking Request');
+  const { status, submit } = useWeb3Form('GTA Party Limos - Full Booking Request', 'quote');
   const [returnTripRequired, setReturnTripRequired] = useState('');
   const pickupRef = useRef<HTMLInputElement>(null);
   const destinationRef = useRef<HTMLInputElement>(null);
@@ -2079,7 +2086,7 @@ function BookingForm() {
 }
 
 function ContactForm() {
-  const { status, submit } = useWeb3Form('GTA Party Limos - Contact Form');
+  const { status, submit } = useWeb3Form('GTA Party Limos - Contact Form', 'contact');
   return (
     <form className="quote-form full-form" onSubmit={submit}>
       <input type="checkbox" name="botcheck" className="hidden" tabIndex={-1} autoComplete="off" />
