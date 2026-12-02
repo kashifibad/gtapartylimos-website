@@ -1,4 +1,4 @@
-import { appendQuoteContact, carSeatOptions } from './quote-rules.ts';
+import { airportTransferService, appendQuoteContact, carSeatOptions } from './quote-rules.ts';
 
 const read = (values: FormData, key: string) => String(values.get(key) ?? '').trim();
 
@@ -22,15 +22,18 @@ export function buildLimosQuoteNotification(values: FormData, accessKey: string,
   const returnTrip = get('return_trip_required');
   const roundTrip = returnTrip === 'Yes';
 
-  add('Service', get('event_type'));
+  const service = get('event_type');
+  add('Service', service);
   if (roundTrip) add('Trip type', 'Round trip');
   else if (returnTrip === 'No') add('Trip type', 'One way');
   add('Number of passengers', get('passengers'));
+  add('Luggage count', get('luggage_count'));
 
   add('Pickup location', get('pickup_location'));
   add('Drop-off location', get('dropoff_location'));
   add('Pickup date', get('pickup_date'));
   add('Pickup time (ET)', formatTorontoTime(get('pickup_time')));
+  if (service === airportTransferService) add('Flight number', get('flight_number'));
 
   if (roundTrip) {
     add('Return pickup location', get('return_address'));

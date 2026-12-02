@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { carSeatOptions, isMobileNumber, returnFollowsPickup } from '../src/quote-rules.ts';
+import { airportTransferService, carSeatOptions, isMobileNumber, returnFollowsPickup } from '../src/quote-rules.ts';
 import { buildLimosQuoteNotification as buildNotification } from '../src/quote-notification.ts';
 import { estimateLimosQuote } from '../src/quote-notification.ts';
 
@@ -39,6 +39,18 @@ test('child seat sends a selected option or Not required', () => {
   for (const choice of ['', 'Unknown']) {
     assert.equal(buildNotification(quote({ car_seat: choice }), 'test', 'Quote').get('Car seat'), 'Not required');
   }
+});
+
+test('quote emails keep zero luggage and include flight numbers only for airport transfers', () => {
+  const airport = buildNotification(quote({
+    event_type: airportTransferService, luggage_count: '0', flight_number: 'AC 123',
+  }), 'test', 'Quote');
+  assert.equal(airport.get('Luggage count'), '0');
+  assert.equal(airport.get('Flight number'), 'AC 123');
+
+  const event = buildNotification(quote({ flight_number: 'AC 123' }), 'test', 'Quote');
+  assert.equal(event.has('Flight number'), false);
+  assert.equal(event.has('Luggage count'), false);
 });
 
 test('mobile and return chronology validate accepted and rejected cases', () => {

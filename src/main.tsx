@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import QuoteSteps, { Optional, QuoteContact, Required } from './QuoteSteps';
 import { buildLimosQuoteNotification, estimateLimosQuote } from './quote-notification';
-import { returnFollowsPickup } from './quote-rules';
+import { airportTransferService, returnFollowsPickup } from './quote-rules';
 import { applyGrowthSeo } from './growth-seo/metadata.mjs';
 import { createRoot } from 'react-dom/client';
 import {
@@ -18,11 +18,9 @@ import {
   Gem,
   Heart,
   Images,
-  Luggage,
   Mail,
   MapPin,
   Menu,
-  MessageCircle,
   MoonStar,
   PartyPopper,
   Phone,
@@ -128,47 +126,79 @@ function loadGooglePlaces() {
   return googleMapsLoadPromise;
 }
 
-function usePlacesAutocomplete(inputRef: React.RefObject<HTMLInputElement>, active = true) {
+function fullCanadianAddress(place: {
+  formatted_address?: string;
+  address_components?: { types: string[]; short_name: string }[];
+}) {
+  const component = (...types: string[]) =>
+    place.address_components?.find(part => types.some(type => part.types.includes(type)))?.short_name;
+  return component('country') === 'CA' && component('street_number') && component('route') &&
+    component('locality', 'postal_town', 'administrative_area_level_3')
+    ? place.formatted_address?.trim() : undefined;
+}
+
+function usePlacesAutocomplete(inputRef: React.RefObject<HTMLInputElement>, active = true, verifyAddress = false) {
+  const [notice, setNotice] = useState('');
   useEffect(() => {
+    if (!active) {
+      if (verifyAddress) setNotice('');
+      return;
+    }
+    const field = inputRef.current;
+    if (!field) return;
     let autocomplete: any;
     let listener: any;
+    let disposed = false;
     let lastKnownScrollY = window.scrollY;
+    let typedValue = field.value;
     let removeInteractionGuards: (() => void) | undefined;
 
     const setup = async () => {
-      if (!active) return;
       const loader = loadGooglePlaces();
-      if (!loader || !inputRef.current) return;
+      if (!loader) return;
 
       try {
         await loader;
-        if (!inputRef.current || !window.google?.maps?.places) return;
-
-        autocomplete = new window.google.maps.places.Autocomplete(inputRef.current, {
+        if (disposed || !window.google?.maps?.places) return;
+        autocomplete = new window.google.maps.places.Autocomplete(field, {
           componentRestrictions: { country: 'ca' },
-          fields: ['formatted_address', 'name'],
-          types: ['geocode', 'establishment'],
+          ...(verifyAddress
+            ? { fields: ['formatted_address', 'address_components', 'place_id'] }
+            : { fields: ['formatted_address', 'name'], types: ['geocode', 'establishment'] }),
         });
 
         const rememberScrollPosition = () => {
           lastKnownScrollY = window.scrollY;
         };
-
+        const clearNotice = () => {
+          if (!verifyAddress || !field.dataset.incompletePlace) return;
+          delete field.dataset.incompletePlace;
+          field.setCustomValidity('');
+          setNotice('');
+        };
+        const rememberTypedAddress = () => {
+          typedValue = field.value;
+          clearNotice();
+          rememberScrollPosition();
+        };
         const rememberAutocompleteClick = (event: Event) => {
           const target = event.target as Element | null;
           if (target?.closest('.pac-container')) rememberScrollPosition();
         };
 
-        inputRef.current.addEventListener('focus', rememberScrollPosition);
-        inputRef.current.addEventListener('input', rememberScrollPosition);
-        inputRef.current.addEventListener('keydown', rememberScrollPosition);
+        const form = field.form;
+        form?.addEventListener('reset', clearNotice);
+        field.addEventListener('focus', rememberScrollPosition);
+        field.addEventListener('input', rememberTypedAddress);
+        field.addEventListener('keydown', rememberScrollPosition);
         document.addEventListener('mousedown', rememberAutocompleteClick, true);
         document.addEventListener('touchstart', rememberAutocompleteClick, true);
 
         removeInteractionGuards = () => {
-          inputRef.current?.removeEventListener('focus', rememberScrollPosition);
-          inputRef.current?.removeEventListener('input', rememberScrollPosition);
-          inputRef.current?.removeEventListener('keydown', rememberScrollPosition);
+          form?.removeEventListener('reset', clearNotice);
+          field.removeEventListener('focus', rememberScrollPosition);
+          field.removeEventListener('input', rememberTypedAddress);
+          field.removeEventListener('keydown', rememberScrollPosition);
           document.removeEventListener('mousedown', rememberAutocompleteClick, true);
           document.removeEventListener('touchstart', rememberAutocompleteClick, true);
         };
@@ -176,20 +206,34 @@ function usePlacesAutocomplete(inputRef: React.RefObject<HTMLInputElement>, acti
         listener = autocomplete.addListener('place_changed', () => {
           const targetScrollY = lastKnownScrollY;
           const place = autocomplete.getPlace();
-          const value = place.formatted_address || place.name;
-          if (value && inputRef.current) {
-            inputRef.current.value = value;
+          if (verifyAddress && !place?.place_id) return;
 
-            const keepAddressFieldInPlace = () => {
-              inputRef.current?.focus({ preventScroll: true });
-              window.scrollTo({ top: targetScrollY, left: window.scrollX, behavior: 'auto' });
-            };
-
-            window.requestAnimationFrame(() => {
-              keepAddressFieldInPlace();
-              window.requestAnimationFrame(keepAddressFieldInPlace);
-            });
+          const value = verifyAddress ? fullCanadianAddress(place) : place?.formatted_address || place?.name;
+          if (value) {
+            field.value = value;
+            typedValue = value;
+            clearNotice();
+          } else if (verifyAddress) {
+            const message = 'That suggestion has no complete street address. Enter the street address and city manually.';
+            field.value = typedValue;
+            field.dataset.incompletePlace = 'true';
+            field.setCustomValidity(message);
+            setNotice(message);
+          } else {
+            return;
           }
+
+          const keepAddressFieldInPlace = () => {
+            const focused = document.activeElement;
+            if (disposed || (focused !== field && field.form?.contains(focused))) return;
+            field.focus({ preventScroll: true });
+            window.scrollTo({ top: targetScrollY, left: window.scrollX, behavior: 'auto' });
+          };
+
+          window.requestAnimationFrame(() => {
+            keepAddressFieldInPlace();
+            window.requestAnimationFrame(keepAddressFieldInPlace);
+          });
         });
       } catch {
         // Manual address entry remains available if Google Places cannot load.
@@ -199,11 +243,13 @@ function usePlacesAutocomplete(inputRef: React.RefObject<HTMLInputElement>, acti
     setup();
 
     return () => {
+      disposed = true;
       removeInteractionGuards?.();
       if (listener?.remove) listener.remove();
       if (autocomplete) autocomplete.unbindAll?.();
     };
-  }, [active, inputRef]);
+  }, [active, inputRef, verifyAddress]);
+  return notice;
 }
 
 
@@ -455,7 +501,7 @@ const services: Service[] = [
   },
   {
     slug: 'airport-transfers',
-    title: 'Airport Transfers',
+    title: airportTransferService,
     eyebrow: 'Pearson, Billy Bishop, private aviation',
     summary: 'Premium airport limo and SUV transfers with route planning, luggage support, and chauffeur coordination.',
     detail:
@@ -1429,7 +1475,7 @@ function ServicePage({
             <h2>Get a quote for {service.title.toLowerCase()}.</h2>
             <p>Share the date, passenger count, pickup details, and any stops. We will help match the right vehicle and timing.</p>
           </div>
-          <QuickQuoteForm compact defaultEvent={service.title} />
+          <QuickQuoteForm key={service.slug} compact defaultEvent={service.title} />
         </div>
       </section>
       <FinalCta navigate={navigate} />
@@ -1560,22 +1606,35 @@ function ContactPage({ navigate }: { navigate: (href: string) => (event: React.M
 
 function BookingPage() {
   return (
-    <PageShell
-      eyebrow="Book now"
-      title="Get your limo quote."
-      text="Send the details below and GTA Party Limos will respond with availability, vehicle recommendations, and next steps for your booking."
-    >
-      <div className="booking-layout">
-        <BookingForm />
-        <aside className="booking-aside">
-          <h2>Helpful quote details</h2>
-          <p>Exact pickup time, passenger count, pickup and drop-off locations, and any extra stops help us quote faster.</p>
-          <div className="feature-row compact"><CalendarCheck aria-hidden="true" /><span>Wedding, prom, party, corporate, and airport service</span></div>
-          <div className="feature-row compact"><Luggage aria-hidden="true" /><span>Luggage and passenger-count planning</span></div>
-          <div className="feature-row compact"><MessageCircle aria-hidden="true" /><span>Fast follow-up for urgent bookings</span></div>
-        </aside>
-      </div>
-    </PageShell>
+    <div className="booking-page">
+      <PageShell
+        eyebrow="Limo quote request"
+        title="Get your limo quote."
+        text="Tell us about your trip. We’ll follow up with vehicle options, availability, and pricing."
+      >
+        <div className="booking-layout">
+          <BookingForm />
+          <aside className="booking-aside" aria-labelledby="booking-next-steps">
+            <div>
+              <h2 id="booking-next-steps">What happens next</h2>
+              <ol className="booking-next-steps">
+                <li><strong>Send your trip details</strong><p>Share your route, timing, and group size.</p></li>
+                <li><strong>We check availability</strong><p>We’ll follow up with vehicle options and a quote for your itinerary.</p></li>
+                <li><strong>Confirm when ready</strong><p>A quote is not a reservation. Your booking is confirmed separately.</p></li>
+              </ol>
+            </div>
+            <div className="booking-aside-detail">
+              <h3>For the most accurate quote</h3>
+              <p>Include extra stops, luggage, flight details, or any accessibility needs that affect your trip.</p>
+            </div>
+            <div className="booking-aside-detail">
+              <h3>Prefer to talk?</h3>
+              <a href={contact.phoneHref}><Phone size={16} aria-hidden="true" /> {contact.phone}</a>
+            </div>
+          </aside>
+        </div>
+      </PageShell>
+    </div>
   );
 }
 
@@ -1806,9 +1865,11 @@ function useWeb3Form(subject: string, kind: Web3FormKind) {
 
 function validateQuoteTrip(form: HTMLFormElement) {
   const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
-  for (const name of ['pickup_location', 'dropoff_location', 'return_address']) {
+  for (const name of ['pickup_location', 'dropoff_location', 'return_address', 'return_destination']) {
     const field = input(name);
-    if (field) field.setCustomValidity(field.value && !field.value.trim() ? 'Enter an address or venue.' : '');
+    if (field && !field.dataset.incompletePlace) {
+      field.setCustomValidity(field.value && !field.value.trim() ? 'Enter an address or venue.' : '');
+    }
   }
   const returnTime = input('return_pickup_time');
   if (!returnTime) return;
@@ -1827,20 +1888,39 @@ function BookingForm() {
   return <LimosQuoteForm full />;
 }
 
+function QuoteAddressField({ inputRef, name, label, required, placeholder, notice }: {
+  inputRef: React.RefObject<HTMLInputElement>;
+  name: string;
+  label: string;
+  required: boolean;
+  placeholder: string;
+  notice: string;
+}) {
+  const noticeId = useId();
+  return <label>
+    <span>{label}{required ? <Required /> : <Optional />}</span>
+    <input ref={inputRef} name={name} required={required} autoComplete="street-address" placeholder={placeholder}
+      aria-invalid={notice ? true : undefined} aria-describedby={notice ? noticeId : undefined} />
+    {notice && <small id={noticeId} className="booking-address-notice" role="status">{notice}</small>}
+  </label>;
+}
+
 function LimosQuoteForm({ compact = false, full = false, defaultEvent = '' }: {
   compact?: boolean; full?: boolean; defaultEvent?: string;
 }) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
-  const [returnTripRequired, setReturnTripRequired] = useState('');
+  const [eventType, setEventType] = useState(defaultEvent);
+  const [hourly, setHourly] = useState(false);
+  const [returnTripRequired, setReturnTripRequired] = useState('No');
   const pickupRef = useRef<HTMLInputElement>(null);
   const destinationRef = useRef<HTMLInputElement>(null);
   const returnAddressRef = useRef<HTMLInputElement>(null);
   const returnDestinationRef = useRef<HTMLInputElement>(null);
 
-  usePlacesAutocomplete(pickupRef);
-  usePlacesAutocomplete(destinationRef);
-  usePlacesAutocomplete(returnAddressRef, returnTripRequired === 'Yes');
-  usePlacesAutocomplete(returnDestinationRef, returnTripRequired === 'Yes');
+  const pickupNotice = usePlacesAutocomplete(pickupRef, true, full);
+  const dropoffNotice = usePlacesAutocomplete(destinationRef, true, full);
+  const returnPickupNotice = usePlacesAutocomplete(returnAddressRef, returnTripRequired === 'Yes', full);
+  const returnDropoffNotice = usePlacesAutocomplete(returnDestinationRef, returnTripRequired === 'Yes', full);
 
   async function submit(values: FormData) {
     setStatus('loading');
@@ -1870,52 +1950,72 @@ function LimosQuoteForm({ compact = false, full = false, defaultEvent = '' }: {
     className={`quote-form${full ? ' full-form' : compact ? ' compact' : ''}`}
     buttonClass="button primary"
     onSubmit={submit}
-    onReset={() => setReturnTripRequired('')}
+    onReset={() => {
+      setEventType(defaultEvent);
+      setHourly(false);
+      setReturnTripRequired('No');
+    }}
     validateTrip={validateQuoteTrip}
     status={<FormStatus status={status} />}
     trip={<div className="limos-trip-fields">
-      <div className="form-row two">
+      <div className="form-row two quote-field-row">
         <label><span>Event type<Required /></span>
-          <select name="event_type" required defaultValue={defaultEvent}>
+          <select name="event_type" required value={eventType} onChange={event => setEventType(event.target.value)}>
             <option value="">Select event</option>
             {services.map(service => <option key={service.slug}>{service.title}</option>)}
           </select>
         </label>
-        <label><span>Number of passengers{full ? <Required /> : <Optional />}</span>
-          <input name="passengers" type="number" min="1" required={full} inputMode="numeric" placeholder="Guest count" />
+        <label><span>No of passengers<Required /></span>
+          <input name="passengers" type="number" min="1" required inputMode="numeric" placeholder="Guest count" />
         </label>
       </div>
       <div className="form-row two">
         <label><span>Pickup date<Required /></span><input type="date" name="pickup_date" required /></label>
         <label><span>Pickup time (ET)<Required /></span><input type="time" name="pickup_time" required /></label>
       </div>
-      <label><span>Pickup location{full ? <Required /> : <Optional />}</span>
-        <input ref={pickupRef} name="pickup_location" required={full} autoComplete="street-address" placeholder="Address, venue, hotel, or airport" />
-      </label>
-      <label><span>Drop-off location{full ? <Required /> : <Optional />}</span>
-        <input ref={destinationRef} name="dropoff_location" required={full} autoComplete="street-address" placeholder="Address, venue, hotel, or airport" />
-      </label>
-      <div className="form-row two">
-        <label><span>Service duration<Required /></span>
-          <select name="service_duration" required defaultValue="">
-            <option value="">Hours needed</option>
-            {Array.from({ length: 24 }, (_, index) => index + 1).map(hours => (
-              <option key={hours}>{hours} {hours === 1 ? 'hour' : 'hours'}</option>
-            ))}
-            <option>24+ hours</option>
-            <option>Not sure yet</option>
-          </select>
-        </label>
+      <div className="quote-address-pair">
+        <QuoteAddressField inputRef={pickupRef} name="pickup_location" label="Pickup address"
+          required placeholder="Address, venue, hotel, or airport" notice={pickupNotice} />
+        <QuoteAddressField inputRef={destinationRef} name="dropoff_location" label="Drop-off address"
+          required placeholder="Address, venue, hotel, or airport" notice={dropoffNotice} />
+      </div>
+      <div className="form-row two quote-service-options">
+        <div className="limos-trip-fields">
+          <label><span>Service duration</span>
+            <select name="service_mode" value={hourly ? 'Hourly' : 'Point-to-point'} onChange={event => setHourly(event.target.value === 'Hourly')}>
+              <option>Point-to-point</option>
+              <option>Hourly</option>
+            </select>
+          </label>
+          {hourly && <label><span>Hours needed<Required /></span>
+            <select name="service_duration" required defaultValue="">
+              <option value="">Choose hours</option>
+              {Array.from({ length: 24 }, (_, index) => index + 1).map(hours => (
+                <option key={hours}>{hours} {hours === 1 ? 'hour' : 'hours'}</option>
+              ))}
+              <option>24+ hours</option>
+              <option>Not sure yet</option>
+            </select>
+          </label>}
+        </div>
         <label><span>Vehicle preference<Optional /></span>
           <select name="vehicle_preference" defaultValue="">
-            <option value="">Limousine, SUV, Party Bus…</option>
+            <option value="">Please recommend one</option>
             {vehiclePreferenceOptions.map(option => <option key={option}>{option}</option>)}
           </select>
         </label>
       </div>
+      <div className="form-row two quote-field-row">
+        <label><span>Luggage<Optional /></span>
+          <input name="luggage_count" type="number" min="0" inputMode="numeric" placeholder="Number of bags" />
+        </label>
+        {eventType === airportTransferService && <label><span>Flight number<Optional /></span>
+          <input name="flight_number" maxLength={24} placeholder="e.g. AC 123" />
+        </label>}
+      </div>
       <label><span>Return trip required?<Required /></span>
         <select name="return_trip_required" required value={returnTripRequired} onChange={event => setReturnTripRequired(event.target.value)}>
-          <option value="">Select option</option><option>No</option><option>Yes</option>
+          <option>No</option><option>Yes</option>
         </select>
       </label>
       {returnTripRequired === 'Yes' && <>
@@ -1924,26 +2024,28 @@ function LimosQuoteForm({ compact = false, full = false, defaultEvent = '' }: {
           <label><span>Return pickup date<Required /></span><input type="date" name="return_pickup_date" required /></label>
           <label><span>Return pickup time (ET)<Required /></span><input type="time" name="return_pickup_time" required /></label>
         </div>
-        <label><span>Return pickup location<Required /></span>
-          <input ref={returnAddressRef} name="return_address" required autoComplete="street-address" placeholder="Address or venue for the return pickup" />
-        </label>
-        <label><span>Return drop-off location<Optional /></span>
-          <input ref={returnDestinationRef} name="return_destination" autoComplete="street-address" placeholder="Defaults to the original pickup location" />
-        </label>
+        <div className="quote-address-pair">
+          <QuoteAddressField inputRef={returnAddressRef} name="return_address" label="Return pickup address"
+            required placeholder="Address or venue for the return pickup" notice={returnPickupNotice} />
+          <QuoteAddressField inputRef={returnDestinationRef} name="return_destination" label="Return drop-off address"
+            required placeholder="Address or venue for the return drop-off" notice={returnDropoffNotice} />
+        </div>
         <label><span>Driver standby needed<Required /></span>
-          <select name="driver_standby_required" required defaultValue="">
-            <option value="">Select option</option>
+          <select name="driver_standby_required" required>
             <option>No - scheduled return pickup only</option>
             <option>Yes - keep driver and vehicle on standby</option>
             <option>Not sure yet</option>
           </select>
         </label>
       </>}
-      {full && <label><span>Occasion<Optional /></span><input name="occasion" placeholder="Wedding, prom, birthday, airport, etc." /></label>}
-      {(!compact || full) && <label><span>Message<Optional /></span><textarea name="message" placeholder="Anything else we should know?" /></label>}
     </div>}
     contact={<>
-      <QuoteContact />
+      <div className="limos-trip-fields">
+        <QuoteContact />
+        <label><span>Special requests<Optional /></span>
+          <textarea name="message" placeholder="Occasion details, extra stops, accessibility needs, or anything else we should know" />
+        </label>
+      </div>
       <label className="consent limos-quote-consent"><input type="checkbox" name="consent" required />
         <span>{full
           ? 'I agree to be contacted about my booking request and understand this form does not guarantee availability until confirmed.'

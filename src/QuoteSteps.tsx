@@ -26,7 +26,7 @@ export function QuoteContact({ inputClass = '', selectClass = '', labelClass = '
       <input className={inputClass} name="phone" type="tel" inputMode="tel" autoComplete="tel" required maxLength={30}
         placeholder="e.g. 416-555-0100" onInput={event => event.currentTarget.setCustomValidity('')} />
     </label>
-    <label className={labelClass}><span>Car seat required<Optional /></span>
+    <label className={labelClass}><span>Car seat<Optional /></span>
       <select className={selectClass} name="car_seat" defaultValue="">
         <option value="">Not required</option>
         {carSeatOptions.map(option => <option key={option}>{option}</option>)}

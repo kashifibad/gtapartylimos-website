@@ -1,3 +1,5 @@
+export const airportTransferService = 'Airport Transfers';
+
 export const carSeatOptions = ['Infant', 'Toddler', 'Booster'] as const;
 
 export function isMobileNumber(value: string) {
