@@ -195,12 +195,10 @@ svg {
 }
 
 .site-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 100;
   border-bottom: 1px solid rgba(216, 181, 109, 0.14);
-  background: rgba(5, 5, 6, 0.86);
-  backdrop-filter: blur(20px);
+  background: #050506;
 }
 
 .top-strip {
@@ -806,6 +804,11 @@ svg {
 .form-row.two {
   grid-template-columns: 1fr 1fr;
 }
+
+.limos-trip-fields { display: grid; gap: .85rem; }
+.limos-return-heading { margin: .35rem 0 0; padding-top: .75rem; border-top: 1px solid rgba(216, 181, 109, .28); }
+.limos-quote-consent { margin-top: 1rem; }
+.quote-stepped-form select option { background: #1a1713; color: #f7f1e5; }
 
 label {
   display: grid;

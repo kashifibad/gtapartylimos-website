@@ -1,0 +1,30 @@
+.quote-stepped-form { min-width: 0; color-scheme: dark; }
+.quote-stepped-form [hidden] { display: none !important; }
+.quote-stepped-form section { min-width: 0; }
+.quote-step-buttons,
+.quote-contact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.quote-step-buttons { margin-bottom: 1rem; }
+.quote-step-buttons button, .quote-back {
+  min-height: 44px; padding: .6rem .5rem; border: 1px solid #d8b56d80; border-radius: 8px;
+  background: #d8b56d1a; color: #f7f1e5; font-size: .875rem; font-weight: 600;
+}
+.quote-step-buttons [aria-current="step"] { background: #d8b56d; color: #14120e; border-color: #d8b56d; }
+.quote-stepped-form button:not(:disabled), .quote-stepped-form select { cursor: pointer; }
+.quote-stepped-form button:focus-visible, .quote-stepped-form :is(input, select, textarea):focus-visible {
+  outline: 2px solid #f3cf86; outline-offset: 2px;
+}
+.quote-step-heading { margin: 0 0 1rem; font-size: 1.15rem; color: #f7f1e5; scroll-margin-top: 1rem; }
+.quote-stepped-form .quote-required { display: inline; color: #ffaba4; font-weight: 700; }
+.quote-stepped-form .quote-optional { display: inline; color: #dad1c3; font-weight: 400; }
+.quote-contact-grid > label, .quote-stepped-form .form-row > * { min-width: 0; }
+.quote-stepped-form select { text-overflow: ellipsis; }
+.quote-stepped-form input:not([type="checkbox"], [type="radio"]), .quote-stepped-form select, .quote-stepped-form textarea { min-width: 0; }
+.quote-step-actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1rem; }
+.quote-back { padding: .6rem 1.1rem; }
+.quote-continue { margin-top: 1rem; }
+.quote-stepped-form [role="status"]:empty { display: none; }
+@media (max-width: 560px) {
+  .quote-contact-grid { grid-template-columns: minmax(0, 1fr); }
+  .quote-stepped-form :is(input, select, textarea) { font-size: 16px; }
+  .quote-step-actions > button { flex: 1 1 auto; }
+}

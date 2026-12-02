@@ -1,4 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import QuoteSteps, { Optional, QuoteContact, Required } from './QuoteSteps';
+import { buildLimosQuoteNotification, estimateLimosQuote } from './quote-notification';
+import { returnFollowsPickup } from './quote-rules';
 import { applyGrowthSeo } from './growth-seo/metadata.mjs';
 import { createRoot } from 'react-dom/client';
 import {
@@ -203,31 +206,6 @@ function usePlacesAutocomplete(inputRef: React.RefObject<HTMLInputElement>, acti
   }, [active, inputRef]);
 }
 
-function getFormFieldValue(form: HTMLFormElement, name: string) {
-  const field = form.elements.namedItem(name);
-  if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement) {
-    return field.value.trim();
-  }
-  return '';
-}
-
-function setHiddenFormField(form: HTMLFormElement, name: string, value: string) {
-  let field = form.elements.namedItem(name) as HTMLInputElement | null;
-
-  if (!(field instanceof HTMLInputElement)) {
-    field = document.createElement('input');
-    field.type = 'hidden';
-    field.name = name;
-    form.appendChild(field);
-  }
-
-  field.value = value;
-}
-
-function formatDistance(kilometers: number) {
-  if (!Number.isFinite(kilometers) || kilometers <= 0) return '';
-  return `${kilometers.toFixed(kilometers >= 10 ? 1 : 2)} km`;
-}
 
 function calculateDrivingDistanceMeters(origin: string, destination: string) {
   return new Promise<number>((resolve, reject) => {
@@ -264,58 +242,6 @@ function calculateDrivingDistanceMeters(origin: string, destination: string) {
   });
 }
 
-async function populateDistanceFields(form: HTMLFormElement) {
-  if (!form.elements.namedItem('pickup_location') || !form.elements.namedItem('dropoff_location')) return;
-
-  const pickup = getFormFieldValue(form, 'pickup_location');
-  const dropoff = getFormFieldValue(form, 'dropoff_location');
-  const returnTripRequired = getFormFieldValue(form, 'return_trip_required');
-  const returnAddress = getFormFieldValue(form, 'return_address');
-
-  setHiddenFormField(form, 'estimated_outbound_distance', '');
-  setHiddenFormField(form, 'estimated_return_distance', '');
-  setHiddenFormField(form, 'estimated_total_distance', '');
-  setHiddenFormField(form, 'estimated_distance_note', '');
-
-  if (!pickup || !dropoff) {
-    setHiddenFormField(form, 'estimated_distance_note', 'Not calculated - pickup or drop-off location was missing.');
-    return;
-  }
-
-  const loader = loadGooglePlaces();
-  if (!loader) {
-    setHiddenFormField(form, 'estimated_distance_note', 'Not calculated - Google Maps was unavailable.');
-    return;
-  }
-
-  try {
-    await loader;
-
-    const outboundMeters = await calculateDrivingDistanceMeters(pickup, dropoff);
-    let returnMeters = 0;
-
-    if (returnTripRequired === 'Yes' && returnAddress) {
-      returnMeters = await calculateDrivingDistanceMeters(dropoff, returnAddress);
-    }
-
-    const outboundKm = outboundMeters / 1000;
-    const returnKm = returnMeters / 1000;
-    const totalKm = outboundKm + returnKm;
-
-    setHiddenFormField(form, 'estimated_outbound_distance', formatDistance(outboundKm));
-    setHiddenFormField(form, 'estimated_return_distance', returnKm ? formatDistance(returnKm) : 'No return distance calculated');
-    setHiddenFormField(form, 'estimated_total_distance', formatDistance(totalKm));
-    setHiddenFormField(
-      form,
-      'estimated_distance_note',
-      returnTripRequired === 'Yes'
-        ? 'Estimated driving distance includes outbound and return-trip routing.'
-        : 'Estimated driving distance includes outbound routing only.',
-    );
-  } catch {
-    setHiddenFormField(form, 'estimated_distance_note', 'Not calculated - Google Maps could not estimate this route.');
-  }
-}
 
 const contact = {
   phone: '647-222-7300',
@@ -902,7 +828,7 @@ function Header({
             <Phone aria-hidden="true" />
           </a>
           <a className="button primary small" href="/book-now" onClick={navigate('/book-now')}>
-            Get Instant Quote
+            Request a Quote
           </a>
           <button className="menu-button" type="button" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu aria-hidden="true" />
@@ -924,7 +850,7 @@ function Header({
           <div className="mobile-links">
             {['/', '/fleet', '/services', '/service-areas', '/gallery', '/reviews', '/faq', '/contact', '/book-now'].map((href) => (
               <a key={href} href={href} onClick={(event) => { navigate(href)(event); close(); }}>
-                {href === '/' ? 'Home' : titleFromPath(href)}
+                {href === '/' ? 'Home' : href === '/book-now' ? 'Book' : titleFromPath(href)}
               </a>
             ))}
           </div>
@@ -1013,7 +939,7 @@ function Hero({ navigate }: { navigate: (href: string) => (event: React.MouseEve
           </p>
           <div className="hero-actions">
             <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>
-              Get Instant Quote <ArrowRight aria-hidden="true" />
+              Request a Quote <ArrowRight aria-hidden="true" />
             </a>
             <a className="button secondary" href="/fleet" onClick={navigate('/fleet')}>
               View Fleet
@@ -1142,7 +1068,7 @@ function ServicesPreview({ navigate }: { navigate: (href: string) => (event: Rea
             );
           })}
         </div>
-        <SectionCta navigate={navigate} primary="/services" primaryText="View All Services" secondary="/book-now" secondaryText="Book Your Limo" dark />
+        <SectionCta navigate={navigate} primary="/services" primaryText="View All Services" secondary="/book-now" secondaryText="Request a Limo Quote" dark />
       </div>
     </section>
   );
@@ -1295,7 +1221,7 @@ function GallerySlider({ navigate }: { navigate: (href: string) => (event: React
             </div>
           </div>
         </div>
-        <SectionCta navigate={navigate} primary="/gallery" primaryText="Open Gallery" secondary="/book-now" secondaryText="Book This Look" />
+        <SectionCta navigate={navigate} primary="/gallery" primaryText="Open Gallery" secondary="/book-now" secondaryText="Request a Quote" />
       </div>
     </section>
   );
@@ -1374,7 +1300,7 @@ function FaqPreview({ navigate }: { navigate: (href: string) => (event: React.Mo
             </details>
           ))}
         </div>
-        <SectionCta navigate={navigate} primary="/faq" primaryText="Read FAQ" secondary="/book-now" secondaryText="Start Booking" />
+        <SectionCta navigate={navigate} primary="/faq" primaryText="Read FAQ" secondary="/book-now" secondaryText="Request a Quote" />
       </div>
     </section>
   );
@@ -1389,7 +1315,7 @@ function FinalCta({ navigate }: { navigate: (href: string) => (event: React.Mous
         <p>Get a fast quote for limo rentals, party limos, party buses, weddings, proms, airport transfers, corporate travel, and VIP nights out.</p>
         <div className="hero-actions">
           <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>
-            Get Instant Quote
+            Request a Quote
           </a>
           <a className="button secondary" href={contact.phoneHref}>
             Call Now
@@ -1475,7 +1401,7 @@ function ServicePage({
             <h1>{service.title} in Toronto and the GTA</h1>
             <p>{service.summary}</p>
             <div className="hero-actions">
-              <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>Get Instant Quote</a>
+              <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>Request a Quote</a>
               <a className="button secondary" href={contact.phoneHref}>Call Now</a>
             </div>
           </div>
@@ -1573,7 +1499,7 @@ function GalleryPage({ navigate }: { navigate: (href: string) => (event: React.M
           </figure>
         ))}
       </div>
-      <SectionCta navigate={navigate} primary="/book-now" primaryText="Book Your Limo" secondary="/fleet" secondaryText="View Fleet" />
+      <SectionCta navigate={navigate} primary="/book-now" primaryText="Request a Limo Quote" secondary="/fleet" secondaryText="View Fleet" />
     </PageShell>
   );
 }
@@ -1606,7 +1532,7 @@ function FaqPage({ navigate }: { navigate: (href: string) => (event: React.Mouse
           </details>
         ))}
       </div>
-      <SectionCta navigate={navigate} primary="/book-now" primaryText="Get Instant Quote" secondary={contact.phoneHref} secondaryText="Call Now" />
+      <SectionCta navigate={navigate} primary="/book-now" primaryText="Request a Quote" secondary={contact.phoneHref} secondaryText="Call Now" />
     </PageShell>
   );
 }
@@ -1624,7 +1550,7 @@ function ContactPage({ navigate }: { navigate: (href: string) => (event: React.M
           <a href={contact.phoneHref}><Phone aria-hidden="true" /> {contact.phone}</a>
           <a href={contact.emailHref}><Mail aria-hidden="true" /> {contact.email}</a>
           <span><MapPin aria-hidden="true" /> Toronto and the Greater Toronto Area</span>
-          <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>Use Full Booking Form</a>
+          <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>Use the Quote Form</a>
         </div>
         <ContactForm />
       </div>
@@ -1856,7 +1782,6 @@ function useWeb3Form(subject: string, kind: Web3FormKind) {
     const growthSubmissionId = crypto.randomUUID();
     const form = event.currentTarget;
     setStatus('loading');
-    await populateDistanceFields(form);
     const formData = new FormData(form);
     formData.append('access_key', getAccessKey(kind));
     formData.append('subject', subject);
@@ -1879,210 +1804,153 @@ function useWeb3Form(subject: string, kind: Web3FormKind) {
   return { status, submit };
 }
 
+function validateQuoteTrip(form: HTMLFormElement) {
+  const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+  for (const name of ['pickup_location', 'dropoff_location', 'return_address']) {
+    const field = input(name);
+    if (field) field.setCustomValidity(field.value && !field.value.trim() ? 'Enter an address or venue.' : '');
+  }
+  const returnTime = input('return_pickup_time');
+  if (!returnTime) return;
+  const pickupDate = input('pickup_date')?.value;
+  const pickupTime = input('pickup_time')?.value;
+  const returnDate = input('return_pickup_date')?.value;
+  returnTime.setCustomValidity(pickupDate && pickupTime && returnDate && returnTime.value &&
+    !returnFollowsPickup(pickupDate, pickupTime, returnDate, returnTime.value) ? 'The return pickup must be after the outbound pickup.' : '');
+}
+
 function QuickQuoteForm({ compact = false, defaultEvent = '' }: { compact?: boolean; defaultEvent?: string }) {
-  const { status, submit } = useWeb3Form('GTA Party Limos - Quick Quote Request', 'quote');
-  const [returnTripRequired, setReturnTripRequired] = useState('');
-  const pickupRef = useRef<HTMLInputElement>(null);
-  const destinationRef = useRef<HTMLInputElement>(null);
-  const returnAddressRef = useRef<HTMLInputElement>(null);
-
-  usePlacesAutocomplete(pickupRef);
-  usePlacesAutocomplete(destinationRef);
-  usePlacesAutocomplete(returnAddressRef, returnTripRequired === 'Yes');
-
-  const adjustPassengers = (event: React.MouseEvent<HTMLButtonElement>, delta: number) => {
-    const input = event.currentTarget.closest('.number-stepper')?.querySelector<HTMLInputElement>('input');
-    if (!input) return;
-    if (delta > 0) {
-      input.stepUp();
-    } else {
-      input.stepDown();
-    }
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-
-  return (
-    <form className={`quote-form ${compact ? 'compact' : ''}`} onSubmit={submit} onReset={() => setReturnTripRequired('')}>
-      <input type="checkbox" name="botcheck" className="hidden" tabIndex={-1} autoComplete="off" />
-      <input type="hidden" name="estimated_outbound_distance" />
-      <input type="hidden" name="estimated_return_distance" />
-      <input type="hidden" name="estimated_total_distance" />
-      <input type="hidden" name="estimated_distance_note" />
-      <div className="form-row two">
-        <label>Name<input name="name" required placeholder="Your name" /></label>
-        <label>Phone<input name="phone" required placeholder="Phone number" /></label>
-      </div>
-      <div className="form-row two">
-        <label>Email<input type="email" name="email" required placeholder="Email address" /></label>
-        <label>Event type
-          <select name="event_type" required defaultValue={defaultEvent}>
-            <option value="">Select event</option>
-            {services.map((service) => <option key={service.slug}>{service.title}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="form-row two">
-        <label className="passenger-label">Passengers
-          <span className="number-stepper">
-            <input className="passenger-input" type="number" name="passengers" min="1" inputMode="numeric" placeholder="Guest count" />
-            <span className="stepper-buttons">
-              <button type="button" aria-label="Increase passengers" onClick={(event) => adjustPassengers(event, 1)} />
-              <button type="button" aria-label="Decrease passengers" onClick={(event) => adjustPassengers(event, -1)} />
-            </span>
-          </span>
-        </label>
-        <label>Vehicle preference
-          <select name="vehicle_preference" defaultValue="">
-            <option value="">No preference yet</option>
-            {vehiclePreferenceOptions.map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="form-row two">
-        <label>Pickup time<input type="time" name="pickup_time" required /></label>
-        <label>Pickup date<input type="date" name="pickup_date" required /></label>
-      </div>
-      <div className="form-row two">
-        <label>Pickup location<input ref={pickupRef} name="pickup_location" autoComplete="street-address" placeholder="Address, venue, hotel, or airport" /></label>
-        <label>Drop-off location<input ref={destinationRef} name="dropoff_location" autoComplete="street-address" placeholder="Drop-off address, venue, or airport" /></label>
-      </div>
-      <div className="form-row two">
-        <label>Service duration
-          <select name="service_duration" required defaultValue="">
-            <option value="">Hours needed</option>
-            {Array.from({ length: 24 }, (_, index) => index + 1).map((hours) => (
-              <option key={hours}>{hours} {hours === 1 ? 'hour' : 'hours'}</option>
-            ))}
-            <option>24+ hours</option>
-            <option>Not sure yet</option>
-          </select>
-        </label>
-        <label>Return trip required
-          <select name="return_trip_required" required value={returnTripRequired} onChange={(event) => setReturnTripRequired(event.target.value)}>
-            <option value="">Select option</option>
-            <option value="No">No</option>
-            <option value="Yes">Yes</option>
-          </select>
-        </label>
-      </div>
-      {returnTripRequired === 'Yes' && (
-        <>
-          <div className="form-row two">
-            <label>Return pickup time<input type="time" name="return_pickup_time" required /></label>
-            <label>Return pickup date<input type="date" name="return_pickup_date" required /></label>
-          </div>
-          <div className="form-row two">
-            <label>Return pickup address<input ref={returnAddressRef} name="return_address" required autoComplete="street-address" placeholder="Return pickup address or final destination" /></label>
-            <label>Driver standby needed
-              <select name="driver_standby_required" required defaultValue="">
-                <option value="">Select option</option>
-                <option>No - scheduled return pickup only</option>
-                <option>Yes - keep driver and vehicle on standby</option>
-                <option>Not sure yet</option>
-              </select>
-            </label>
-          </div>
-        </>
-      )}
-      {!compact && <label>Message<textarea name="message" placeholder="Anything else we should know?" /></label>}
-      <label className="consent">
-        <input type="checkbox" name="consent" required />
-        <span>I agree to be contacted about my limo quote request.</span>
-      </label>
-      <button className="button primary form-button" type="submit" disabled={status === 'loading'}>
-        {status === 'loading' ? 'Sending...' : 'Get Instant Quote'}
-      </button>
-      <FormStatus status={status} />
-    </form>
-  );
+  return <LimosQuoteForm compact={compact} defaultEvent={defaultEvent} />;
 }
 
 function BookingForm() {
-  const { status, submit } = useWeb3Form('GTA Party Limos - Full Booking Request', 'quote');
+  return <LimosQuoteForm full />;
+}
+
+function LimosQuoteForm({ compact = false, full = false, defaultEvent = '' }: {
+  compact?: boolean; full?: boolean; defaultEvent?: string;
+}) {
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [returnTripRequired, setReturnTripRequired] = useState('');
   const pickupRef = useRef<HTMLInputElement>(null);
   const destinationRef = useRef<HTMLInputElement>(null);
   const returnAddressRef = useRef<HTMLInputElement>(null);
+  const returnDestinationRef = useRef<HTMLInputElement>(null);
 
   usePlacesAutocomplete(pickupRef);
   usePlacesAutocomplete(destinationRef);
   usePlacesAutocomplete(returnAddressRef, returnTripRequired === 'Yes');
+  usePlacesAutocomplete(returnDestinationRef, returnTripRequired === 'Yes');
 
-  return (
-    <form className="quote-form full-form" onSubmit={submit} onReset={() => setReturnTripRequired('')}>
-      <input type="checkbox" name="botcheck" className="hidden" tabIndex={-1} autoComplete="off" />
-      <input type="hidden" name="estimated_outbound_distance" />
-      <input type="hidden" name="estimated_return_distance" />
-      <input type="hidden" name="estimated_total_distance" />
-      <input type="hidden" name="estimated_distance_note" />
+  async function submit(values: FormData) {
+    setStatus('loading');
+    try {
+      const submissionId = crypto.randomUUID();
+      await estimateLimosQuote(values, async (from, to) => {
+        const loader = loadGooglePlaces();
+        if (!loader) throw new Error('Maps unavailable');
+        await loader;
+        return calculateDrivingDistanceMeters(from, to);
+      });
+      const payload = buildLimosQuoteNotification(values, getAccessKey('quote'),
+        full ? 'GTA Party Limos - Full Booking Request' : 'GTA Party Limos - Quick Quote Request');
+      const response = await fetch(WEB3FORMS_ENDPOINT, { method: 'POST', body: payload });
+      const data = (await response.json()) as { success?: boolean };
+      if (!response.ok || !data.success) throw new Error('Form failed');
+      window.dispatchEvent(new CustomEvent('growth:lead-accepted', { detail: { submissionId } }));
+      setStatus('success');
+      return true;
+    } catch {
+      setStatus('error');
+      return false;
+    }
+  }
+
+  return <QuoteSteps
+    className={`quote-form${full ? ' full-form' : compact ? ' compact' : ''}`}
+    buttonClass="button primary"
+    onSubmit={submit}
+    onReset={() => setReturnTripRequired('')}
+    validateTrip={validateQuoteTrip}
+    status={<FormStatus status={status} />}
+    trip={<div className="limos-trip-fields">
       <div className="form-row two">
-        <label>Name<input name="name" required placeholder="Your name" /></label>
-        <label>Phone<input name="phone" required placeholder="Phone number" /></label>
+        <label><span>Event type<Required /></span>
+          <select name="event_type" required defaultValue={defaultEvent}>
+            <option value="">Select event</option>
+            {services.map(service => <option key={service.slug}>{service.title}</option>)}
+          </select>
+        </label>
+        <label><span>Number of passengers{full ? <Required /> : <Optional />}</span>
+          <input name="passengers" type="number" min="1" required={full} inputMode="numeric" placeholder="Guest count" />
+        </label>
       </div>
       <div className="form-row two">
-        <label>Email<input type="email" name="email" required placeholder="Email address" /></label>
-        <label>Event type<select name="event_type" required defaultValue=""><option value="">Select event</option>{services.map((service) => <option key={service.slug}>{service.title}</option>)}</select></label>
+        <label><span>Pickup date<Required /></span><input type="date" name="pickup_date" required /></label>
+        <label><span>Pickup time (ET)<Required /></span><input type="time" name="pickup_time" required /></label>
       </div>
+      <label><span>Pickup location{full ? <Required /> : <Optional />}</span>
+        <input ref={pickupRef} name="pickup_location" required={full} autoComplete="street-address" placeholder="Address, venue, hotel, or airport" />
+      </label>
+      <label><span>Drop-off location{full ? <Required /> : <Optional />}</span>
+        <input ref={destinationRef} name="dropoff_location" required={full} autoComplete="street-address" placeholder="Address, venue, hotel, or airport" />
+      </label>
       <div className="form-row two">
-        <label>Number of passengers<input name="passengers" type="number" min="1" required inputMode="numeric" placeholder="Example: 12" /></label>
-        <label>Vehicle preference<select name="vehicle_preference" defaultValue=""><option value="">No preference yet</option>{vehiclePreferenceOptions.map((option) => <option key={option}>{option}</option>)}</select></label>
-      </div>
-      <div className="form-row two">
-        <label>Pickup time<input type="time" name="pickup_time" required /></label>
-        <label>Pickup date<input type="date" name="pickup_date" required /></label>
-      </div>
-      <div className="form-row two">
-        <label>Pickup location<input ref={pickupRef} name="pickup_location" required autoComplete="street-address" placeholder="Address, venue, hotel, airport, or city" /></label>
-        <label>Drop-off location<input ref={destinationRef} name="dropoff_location" required autoComplete="street-address" placeholder="Drop-off address, venue, airport, or city" /></label>
-      </div>
-      <div className="form-row two">
-        <label>Service duration
+        <label><span>Service duration<Required /></span>
           <select name="service_duration" required defaultValue="">
             <option value="">Hours needed</option>
-            {Array.from({ length: 24 }, (_, index) => index + 1).map((hours) => (
+            {Array.from({ length: 24 }, (_, index) => index + 1).map(hours => (
               <option key={hours}>{hours} {hours === 1 ? 'hour' : 'hours'}</option>
             ))}
             <option>24+ hours</option>
             <option>Not sure yet</option>
           </select>
         </label>
-        <label>Return trip required
-          <select name="return_trip_required" required value={returnTripRequired} onChange={(event) => setReturnTripRequired(event.target.value)}>
-            <option value="">Select option</option>
-            <option value="No">No</option>
-            <option value="Yes">Yes</option>
+        <label><span>Vehicle preference<Optional /></span>
+          <select name="vehicle_preference" defaultValue="">
+            <option value="">Limousine, SUV, Party Bus…</option>
+            {vehiclePreferenceOptions.map(option => <option key={option}>{option}</option>)}
           </select>
         </label>
       </div>
-      {returnTripRequired === 'Yes' && (
-        <>
-          <div className="form-row two">
-            <label>Return pickup time<input type="time" name="return_pickup_time" required /></label>
-            <label>Return pickup date<input type="date" name="return_pickup_date" required /></label>
-          </div>
-          <div className="form-row two">
-            <label>Return pickup address<input ref={returnAddressRef} name="return_address" required autoComplete="street-address" placeholder="Return pickup address or final destination" /></label>
-            <label>Driver standby needed
-              <select name="driver_standby_required" required defaultValue="">
-                <option value="">Select option</option>
-                <option>No - scheduled return pickup only</option>
-                <option>Yes - keep driver and vehicle on standby</option>
-                <option>Not sure yet</option>
-              </select>
-            </label>
-          </div>
-        </>
-      )}
-      <label>Occasion<input name="occasion" placeholder="Wedding, prom, birthday, airport, etc." /></label>
-      <label>Message<textarea name="message" placeholder="Anything else we should know?" /></label>
-      <label className="consent">
-        <input type="checkbox" name="consent" required />
-        <span>I agree to be contacted about my booking request and understand this form does not guarantee availability until confirmed.</span>
+      <label><span>Return trip required?<Required /></span>
+        <select name="return_trip_required" required value={returnTripRequired} onChange={event => setReturnTripRequired(event.target.value)}>
+          <option value="">Select option</option><option>No</option><option>Yes</option>
+        </select>
       </label>
-      <button className="button primary form-button" type="submit" disabled={status === 'loading'}>{status === 'loading' ? 'Sending...' : 'Send Booking Request'}</button>
-      <FormStatus status={status} />
-    </form>
-  );
+      {returnTripRequired === 'Yes' && <>
+        <h4 className="limos-return-heading">Return trip details</h4>
+        <div className="form-row two">
+          <label><span>Return pickup date<Required /></span><input type="date" name="return_pickup_date" required /></label>
+          <label><span>Return pickup time (ET)<Required /></span><input type="time" name="return_pickup_time" required /></label>
+        </div>
+        <label><span>Return pickup location<Required /></span>
+          <input ref={returnAddressRef} name="return_address" required autoComplete="street-address" placeholder="Address or venue for the return pickup" />
+        </label>
+        <label><span>Return drop-off location<Optional /></span>
+          <input ref={returnDestinationRef} name="return_destination" autoComplete="street-address" placeholder="Defaults to the original pickup location" />
+        </label>
+        <label><span>Driver standby needed<Required /></span>
+          <select name="driver_standby_required" required defaultValue="">
+            <option value="">Select option</option>
+            <option>No - scheduled return pickup only</option>
+            <option>Yes - keep driver and vehicle on standby</option>
+            <option>Not sure yet</option>
+          </select>
+        </label>
+      </>}
+      {full && <label><span>Occasion<Optional /></span><input name="occasion" placeholder="Wedding, prom, birthday, airport, etc." /></label>}
+      {(!compact || full) && <label><span>Message<Optional /></span><textarea name="message" placeholder="Anything else we should know?" /></label>}
+    </div>}
+    contact={<>
+      <QuoteContact />
+      <label className="consent limos-quote-consent"><input type="checkbox" name="consent" required />
+        <span>{full
+          ? 'I agree to be contacted about my booking request and understand this form does not guarantee availability until confirmed.'
+          : 'I agree to be contacted about my limo quote request.'}<Required /></span>
+      </label>
+    </>}
+  />;
 }
 
 function ContactForm() {
@@ -2140,7 +2008,7 @@ function Footer({ navigate }: { navigate: (href: string) => (event: React.MouseE
           <h3>Book</h3>
           <a href={contact.phoneHref}>{contact.phone}</a>
           <a href={contact.emailHref}>{contact.email}</a>
-          <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>Get Instant Quote</a>
+          <a className="button primary" href="/book-now" onClick={navigate('/book-now')}>Request a Quote</a>
         </div>
       </div>
       <div className="container footer-coverage-row">
