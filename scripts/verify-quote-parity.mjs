@@ -14,27 +14,30 @@ function quote(values = {}) {
   return fields;
 }
 
-test('contact fields precede trip details; provider routing and Reply-To are independent', () => {
-  const values = quote();
+test('one-way email orders contact, summary and outbound fields; skips blank and inapplicable details', () => {
+  const values = quote({
+    passengers: '4', pickup_date: '2026-12-10', pickup_time: '00:15', service_duration: '4 hours',
+    message: '   ', vehicle_preference: '', estimated_outbound_distance: '0 km', estimated_total_distance: '0 km',
+    estimated_return_distance: 'Old value', driver_standby_required: 'Old value',
+  });
   const payload = buildNotification(values, 'quote-test-key', 'Brand-specific quote');
-  assert.deepEqual([...payload.keys()].slice(0, 7),
-    ['access_key', 'subject', 'from_name', 'replyto', 'Full Name', 'Email', 'Mobile Number']);
-  assert.equal(payload.get('access_key'), 'quote-test-key');
-  assert.equal(payload.get('subject'), 'Brand-specific quote');
-  assert.equal(payload.get('replyto'), 'customer@example.test');
-  assert.equal(payload.get('Email'), 'customer@example.test');
-  assert.equal(payload.get('Mobile Number'), '+1 (416) 555-0100');
-  assert.equal(payload.get('Event type'), 'Wedding');
-  assert(![...payload.values()].includes('Old value'));
-  assert.equal(payload.get('Contact consent'), 'Yes');
+  assert.deepEqual([...payload.entries()], [
+    ['access_key', 'quote-test-key'], ['subject', 'Brand-specific quote'], ['from_name', 'Test Customer'],
+    ['replyto', 'customer@example.test'], ['Full Name', 'Test Customer'], ['Email', 'customer@example.test'],
+    ['Mobile Number', '+1 (416) 555-0100'], ['Service', 'Wedding'], ['Trip type', 'One way'],
+    ['Number of passengers', '4'], ['Pickup location', 'City Hall'], ['Drop-off location', 'The venue'],
+    ['Pickup date', '2026-12-10'], ['Pickup time (ET)', '12:15 AM'],
+    ['Vehicle preference', 'Please recommend one'], ['Car seat', 'Not required'], ['Requested hours', '4 hours'],
+    ['Estimated outbound distance', '0 km'], ['Estimated total distance', '0 km'], ['Contact consent', 'Yes'],
+  ]);
 });
 
-test('child-seat dropdown sends one known value, and omits empty and unknown values', () => {
+test('child seat sends a selected option or Not required', () => {
   for (const choice of carSeatOptions) {
-    assert.equal(buildNotification(quote({ car_seat: choice }), 'test', 'Quote').get('Car Seat Required'), choice);
+    assert.equal(buildNotification(quote({ car_seat: choice }), 'test', 'Quote').get('Car seat'), choice);
   }
   for (const choice of ['', 'Unknown']) {
-    assert.equal(buildNotification(quote({ car_seat: choice }), 'test', 'Quote').has('Car Seat Required'), false);
+    assert.equal(buildNotification(quote({ car_seat: choice }), 'test', 'Quote').get('Car seat'), 'Not required');
   }
 });
 
@@ -46,13 +49,31 @@ test('mobile and return chronology validate accepted and rejected cases', () => 
   assert(!returnFollowsPickup('2026-12-10', '23:30', '2026-12-10', '21:30'));
 });
 
-test('round trips use their own pickup and destination and total only complete routes', async () => {
-  const values = quote({ return_trip_required: 'Yes', return_address: 'Second venue', return_destination: 'South entrance' });
+test('round-trip email keeps each leg together and puts preferences before distances and consent', async () => {
+  const values = quote({
+    return_trip_required: 'Yes', return_address: 'Second venue', return_destination: 'South entrance',
+    passengers: '6', pickup_date: '2026-12-10', pickup_time: '12:00', return_pickup_date: '2026-12-10',
+    return_pickup_time: '23:30', driver_standby_required: 'No', vehicle_preference: 'SUV', car_seat: 'Booster',
+    service_duration: '12 hours', occasion: 'Reception', message: 'Use the south entrance',
+  });
   const called = [];
   await estimateLimosQuote(values, async (from, to) => { called.push([from, to]); return 2200; });
   assert.deepEqual(called, [['City Hall', 'The venue'], ['Second venue', 'South entrance']]);
-  assert.equal(values.get('estimated_total_distance'), '4.4 km');
-  assert.equal(buildNotification(values, 'test', 'Quote').get('Return drop-off location'), 'South entrance');
+  assert.deepEqual([...buildNotification(values, 'test', 'Quote').entries()].slice(4), [
+    ['Full Name', 'Test Customer'], ['Email', 'customer@example.test'], ['Mobile Number', '+1 (416) 555-0100'],
+    ['Service', 'Wedding'], ['Trip type', 'Round trip'], ['Number of passengers', '6'],
+    ['Pickup location', 'City Hall'], ['Drop-off location', 'The venue'],
+    ['Pickup date', '2026-12-10'], ['Pickup time (ET)', '12:00 PM'],
+    ['Return pickup location', 'Second venue'], ['Return drop-off location', 'South entrance'],
+    ['Return pickup date', '2026-12-10'], ['Return pickup time (ET)', '11:30 PM'], ['Driver standby needed', 'No'],
+    ['Vehicle preference', 'SUV'], ['Car seat', 'Booster'], ['Requested hours', '12 hours'],
+    ['Occasion', 'Reception'], ['Special requests', 'Use the south entrance'],
+    ['Estimated outbound distance', '2.2 km'], ['Estimated return distance', '2.2 km'],
+    ['Estimated total distance', '4.4 km'], ['Contact consent', 'Yes'],
+  ]);
+});
+
+test('partial return estimates preserve the available leg without claiming a total', async () => {
   const partial = quote({ return_trip_required: 'Yes', return_address: 'Second venue' });
   await estimateLimosQuote(partial, async from => { if (from === 'Second venue') throw Error('unavailable'); return 2200; });
   assert.equal(partial.get('return_destination'), 'City Hall');

@@ -1,30 +1,13 @@
-import { appendQuoteContact } from './quote-rules.ts';
+import { appendQuoteContact, carSeatOptions } from './quote-rules.ts';
 
-const fields = [
-  ['event_type', 'Event type'],
-  ['pickup_date', 'Pickup date'],
-  ['pickup_time', 'Pickup time (ET)'],
-  ['pickup_location', 'Pickup location'],
-  ['dropoff_location', 'Drop-off location'],
-  ['passengers', 'Number of passengers'],
-  ['service_duration', 'Service duration'],
-  ['vehicle_preference', 'Vehicle preference'],
-  ['return_trip_required', 'Return trip required'],
-  ['return_pickup_date', 'Return pickup date'],
-  ['return_pickup_time', 'Return pickup time (ET)'],
-  ['return_address', 'Return pickup location'],
-  ['return_destination', 'Return drop-off location'],
-  ['driver_standby_required', 'Driver standby needed'],
-  ['occasion', 'Occasion'],
-  ['message', 'Message'],
-  ['estimated_outbound_distance', 'Estimated outbound distance'],
-  ['estimated_return_distance', 'Estimated return distance'],
-  ['estimated_total_distance', 'Estimated total distance'],
-  ['estimated_distance_note', 'Distance calculation status'],
-] as const;
-const returnFields = new Set(['return_pickup_date', 'return_pickup_time', 'return_address',
-  'return_destination', 'driver_standby_required', 'estimated_return_distance']);
 const read = (values: FormData, key: string) => String(values.get(key) ?? '').trim();
+
+function formatTorontoTime(value: string) {
+  const parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!parts) return '';
+  const hour = Number(parts[1]);
+  return `${hour % 12 || 12}:${parts[2]} ${hour < 12 ? 'AM' : 'PM'}`;
+}
 
 export function buildLimosQuoteNotification(values: FormData, accessKey: string, subject: string) {
   const payload = new FormData();
@@ -32,11 +15,42 @@ export function buildLimosQuoteNotification(values: FormData, accessKey: string,
   payload.set('subject', subject);
   payload.set('from_name', read(values, 'name') || 'GTA Party Limos Website');
   appendQuoteContact(payload, values);
-  for (const [key, label] of fields) {
-    if (returnFields.has(key) && read(values, 'return_trip_required') !== 'Yes') continue;
-    const value = read(values, key);
+  const get = (key: string) => read(values, key);
+  const add = (label: string, value: string) => {
     if (value) payload.set(label, value);
+  };
+  const returnTrip = get('return_trip_required');
+  const roundTrip = returnTrip === 'Yes';
+
+  add('Service', get('event_type'));
+  if (roundTrip) add('Trip type', 'Round trip');
+  else if (returnTrip === 'No') add('Trip type', 'One way');
+  add('Number of passengers', get('passengers'));
+
+  add('Pickup location', get('pickup_location'));
+  add('Drop-off location', get('dropoff_location'));
+  add('Pickup date', get('pickup_date'));
+  add('Pickup time (ET)', formatTorontoTime(get('pickup_time')));
+
+  if (roundTrip) {
+    add('Return pickup location', get('return_address'));
+    add('Return drop-off location', get('return_destination'));
+    add('Return pickup date', get('return_pickup_date'));
+    add('Return pickup time (ET)', formatTorontoTime(get('return_pickup_time')));
+    add('Driver standby needed', get('driver_standby_required'));
   }
+
+  add('Vehicle preference', get('vehicle_preference') || 'Please recommend one');
+  const carSeat = get('car_seat');
+  add('Car seat', carSeatOptions.find(option => option === carSeat) ?? 'Not required');
+  add('Requested hours', get('service_duration'));
+  add('Occasion', get('occasion'));
+  add('Special requests', get('message'));
+
+  add('Estimated outbound distance', get('estimated_outbound_distance'));
+  if (roundTrip) add('Estimated return distance', get('estimated_return_distance'));
+  add('Estimated total distance', get('estimated_total_distance'));
+  add('Distance calculation status', get('estimated_distance_note'));
   if (values.has('consent')) payload.set('Contact consent', 'Yes');
   return payload;
 }

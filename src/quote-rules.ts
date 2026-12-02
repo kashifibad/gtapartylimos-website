@@ -10,11 +10,9 @@ export function returnFollowsPickup(pickupDate: string, pickupTime: string, retu
 
 export function appendQuoteContact(payload: FormData, values: FormData) {
   const read = (key: string) => String(values.get(key) ?? '').trim();
-  payload.set('replyto', read('email'));
-  payload.set('Full Name', read('name'));
-  payload.set('Email', read('email'));
-  payload.set('Mobile Number', read('phone'));
-  if (carSeatOptions.some(option => option === read('car_seat'))) {
-    payload.set('Car Seat Required', read('car_seat'));
+  const email = read('email');
+  if (email) payload.set('replyto', email);
+  for (const [label, value] of [['Full Name', read('name')], ['Email', email], ['Mobile Number', read('phone')]]) {
+    if (value) payload.set(label, value);
   }
 }
