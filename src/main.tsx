@@ -35,6 +35,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import './styles.css';
 import GrowthBlog from './growth-blog/GrowthBlog';
+import LatestArticles from './growth-blog/LatestArticles';
+import { config as blogConfig } from './growth-blog/config';
 
 type Icon = LucideIcon;
 
@@ -785,6 +787,24 @@ function App() {
   );
 }
 
+const exploreLinks = [
+  [blogConfig.index, 'Blog'],
+  ['/gallery', 'Gallery'],
+  ['/reviews', 'Reviews'],
+  ['/about', 'About'],
+  ['/faq', 'FAQ'],
+] as const;
+
+const mobileLinks = [
+  ['/', 'Home'],
+  ['/fleet', 'Fleet'],
+  ['/services', 'Services'],
+  ['/service-areas', 'Service Areas'],
+  ...exploreLinks,
+  ['/contact', 'Contact'],
+  ['/book-now', 'Book'],
+] as const;
+
 function Header({
   navigate,
   activePath,
@@ -793,7 +813,18 @@ function Header({
   activePath: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [explorePinned, setExplorePinned] = useState(false);
+  const [exploreHovered, setExploreHovered] = useState(false);
+  const exploreOpen = explorePinned || exploreHovered;
+  const exploreButton = useRef<HTMLButtonElement>(null);
   const close = () => setOpen(false);
+  const closeExplore = () => {
+    setExplorePinned(false);
+    setExploreHovered(false);
+  };
+  const blogIndex = blogConfig.index.replace(/\/$/, '');
+  const exploring = activePath.startsWith(blogConfig.prefix) ||
+    exploreLinks.some(([href]) => activePath === (href === blogConfig.index ? blogIndex : href));
 
   const navLink = (href: string, label: string) => (
     <a className={activePath === href ? 'active' : ''} href={href} onClick={navigate(href)}>
@@ -865,8 +896,38 @@ function Header({
               ))}
             </div>
           </div>
-          {navLink('/gallery', 'Gallery')}
-          {navLink('/reviews', 'Reviews')}
+          <div className={`nav-dropdown explore-dropdown${exploreOpen ? ' open' : ''}`}
+            onPointerEnter={event => {
+              if (event.pointerType === 'mouse') setExploreHovered(true);
+            }}
+            onPointerLeave={event => {
+              if (event.pointerType === 'mouse') setExploreHovered(false);
+            }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) closeExplore();
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && exploreOpen) {
+                closeExplore();
+                exploreButton.current?.focus();
+              }
+            }}>
+            <button type="button" ref={exploreButton} className={exploring ? 'active' : undefined}
+              aria-expanded={exploreOpen} aria-controls="desktop-explore-menu"
+              onClick={() => explorePinned ? closeExplore() : setExplorePinned(true)}>
+              Explore <ChevronDown aria-hidden="true" />
+            </button>
+            <div id="desktop-explore-menu" className="dropdown-panel compact" hidden={!exploreOpen}
+              onFocus={() => setExplorePinned(true)}>
+              {exploreLinks.map(([href, label]) => (
+                <a key={href} href={href} aria-current={activePath === (href === blogConfig.index ? blogIndex : href) ? 'page' : undefined}
+                  onClick={event => {
+                    if (href !== blogConfig.index) navigate(href)(event);
+                    closeExplore();
+                  }}>{label}</a>
+              ))}
+            </div>
+          </div>
           {navLink('/contact', 'Contact')}
         </nav>
         <div className="header-actions">
@@ -894,10 +955,12 @@ function Header({
             </span>
           </a>
           <div className="mobile-links">
-            {['/', '/fleet', '/services', '/service-areas', '/gallery', '/reviews', '/faq', '/contact', '/book-now'].map((href) => (
-              <a key={href} href={href} onClick={(event) => { navigate(href)(event); close(); }}>
-                {href === '/' ? 'Home' : href === '/book-now' ? 'Book' : titleFromPath(href)}
-              </a>
+            {mobileLinks.map(([href, label]) => (
+              <a key={href} href={href} aria-current={activePath === (href === blogConfig.index ? blogIndex : href) ? 'page' : undefined}
+                onClick={event => {
+                  if (href !== blogConfig.index) navigate(href)(event);
+                  close();
+                }}>{label}</a>
             ))}
           </div>
           <div className="mobile-service-list">
@@ -928,6 +991,7 @@ function HomePage({ navigate }: { navigate: (href: string) => (event: React.Mous
       <GallerySlider navigate={navigate} />
       <Testimonials />
       <FaqPreview navigate={navigate} />
+      <LatestArticles />
       <FinalCta navigate={navigate} />
     </>
   );
@@ -2096,7 +2160,7 @@ function Footer({ navigate }: { navigate: (href: string) => (event: React.MouseE
         </div>
         <div>
           <h3>Company</h3>
-          <a href="/blog/">Articles</a>
+          <a href={blogConfig.index}>Blog</a>
           {['/fleet', '/service-areas', '/about', '/gallery', '/reviews', '/faq', '/contact'].map((href) => (
             <a key={href} href={href} onClick={navigate(href)}>{titleFromPath(href)}</a>
           ))}

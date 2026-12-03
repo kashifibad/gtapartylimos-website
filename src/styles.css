@@ -304,6 +304,7 @@ svg {
 
 .desktop-nav > a.active,
 .desktop-nav > a:hover,
+.explore-dropdown > button.active,
 .nav-dropdown:hover > button,
 .nav-dropdown:focus-within > button {
   color: var(--gold-2);
@@ -340,8 +341,18 @@ svg {
   grid-template-columns: 1fr 1fr;
 }
 
-.nav-dropdown:hover .dropdown-panel,
-.nav-dropdown:focus-within .dropdown-panel {
+.explore-dropdown .dropdown-panel {
+  top: 100%;
+  transition: none;
+}
+
+.explore-dropdown .dropdown-panel[hidden] {
+  display: none;
+}
+
+.nav-dropdown:not(.explore-dropdown):hover .dropdown-panel,
+.nav-dropdown:not(.explore-dropdown):focus-within .dropdown-panel,
+.explore-dropdown.open .dropdown-panel {
   visibility: visible;
   transform: translate(-50%, 0);
   opacity: 1;
@@ -355,7 +366,8 @@ svg {
   font-weight: 500;
 }
 
-.dropdown-panel a:hover {
+.dropdown-panel a:hover,
+.dropdown-panel a[aria-current='page'] {
   color: var(--gold-2);
   background: rgba(216, 181, 109, 0.09);
 }
@@ -1061,6 +1073,105 @@ body:has(.booking-page) .pac-container .pac-icon {
 .section-intro > p:last-child {
   margin-top: 12px;
   font-size: 0.98rem;
+}
+
+.latest-articles {
+  border-top: 1px solid rgba(216, 181, 109, 0.14);
+  background: #0b0b0d;
+}
+
+.latest-articles-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.latest-articles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 18px;
+}
+
+.latest-article {
+  border: 1px solid rgba(216, 181, 109, 0.18);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #131315;
+}
+
+.latest-article:only-child {
+  max-width: 36rem;
+}
+
+.latest-article > a {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  color: inherit;
+}
+
+.latest-article > a:focus-visible {
+  outline: 2px solid var(--gold-2);
+  outline-offset: -3px;
+}
+
+.latest-article img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.latest-article-copy {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.latest-article h3 {
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+
+.latest-article time,
+.latest-article-action {
+  color: var(--gold-2);
+  font-size: 0.85rem;
+}
+
+.latest-article-action {
+  display: flex;
+  align-self: end;
+  align-items: center;
+  gap: 8px;
+}
+
+.latest-article a:hover h3 {
+  color: var(--gold-2);
+}
+
+@media (min-width: 901px) {
+  .latest-article:only-child:has(img) {
+    max-width: none;
+  }
+
+  .latest-article:only-child > a:has(img) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .latest-article:only-child img {
+    height: 100%;
+  }
+
+  .latest-article:only-child:has(img) .latest-article-copy {
+    align-content: center;
+    padding: 32px;
+  }
 }
 
 .fleet-grid {
