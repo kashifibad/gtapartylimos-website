@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import QuoteSteps, { Optional, QuoteContact, Required } from './QuoteSteps';
+import QuoteTimeField from './QuoteTimeField';
+import { parseQuoteTime } from './quote-time';
 import { buildLimosQuoteNotification, estimateLimosQuote } from './quote-notification';
 import { airportTransferService, returnFollowsPickup } from './quote-rules';
 import { applyGrowthSeo } from './growth-seo/metadata.mjs';
@@ -1935,13 +1937,22 @@ function validateQuoteTrip(form: HTMLFormElement) {
       field.setCustomValidity(field.value && !field.value.trim() ? 'Enter an address or venue.' : '');
     }
   }
-  const returnTime = input('return_pickup_time');
-  if (!returnTime) return;
+  for (const name of ['pickup_time_entry', 'return_pickup_time_entry']) {
+    const field = input(name);
+    if (field) {
+      field.setCustomValidity(field.value && !parseQuoteTime(field.value)
+        ? 'Enter a time from 1:00 to 12:59, such as 9:07.' : '');
+    }
+  }
+  const returnTimeEntry = input('return_pickup_time_entry');
+  const returnTime = input('return_pickup_time')?.value;
+  if (!returnTimeEntry || !returnTime) return;
   const pickupDate = input('pickup_date')?.value;
   const pickupTime = input('pickup_time')?.value;
   const returnDate = input('return_pickup_date')?.value;
-  returnTime.setCustomValidity(pickupDate && pickupTime && returnDate && returnTime.value &&
-    !returnFollowsPickup(pickupDate, pickupTime, returnDate, returnTime.value) ? 'The return pickup must be after the outbound pickup.' : '');
+  if (pickupDate && pickupTime && returnDate && !returnFollowsPickup(pickupDate, pickupTime, returnDate, returnTime)) {
+    returnTimeEntry.setCustomValidity('The return pickup must be after the outbound pickup.');
+  }
 }
 
 function QuickQuoteForm({ compact = false, defaultEvent = '' }: { compact?: boolean; defaultEvent?: string }) {
@@ -2033,9 +2044,9 @@ function LimosQuoteForm({ compact = false, full = false, defaultEvent = '' }: {
           <input name="passengers" type="number" min="1" required inputMode="numeric" placeholder="Guest count" />
         </label>
       </div>
-      <div className="form-row two">
+      <div className="form-row two quote-datetime-row">
         <label><span>Pickup date<Required /></span><input type="date" name="pickup_date" required /></label>
-        <label><span>Pickup time (ET)<Required /></span><input type="time" name="pickup_time" required /></label>
+        <QuoteTimeField name="pickup_time" label="Pickup time (ET)" />
       </div>
       <div className="quote-address-pair">
         <QuoteAddressField inputRef={pickupRef} name="pickup_location" label="Pickup address"
@@ -2084,9 +2095,9 @@ function LimosQuoteForm({ compact = false, full = false, defaultEvent = '' }: {
       </label>
       {returnTripRequired === 'Yes' && <>
         <h4 className="limos-return-heading">Return trip details</h4>
-        <div className="form-row two">
+        <div className="form-row two quote-datetime-row">
           <label><span>Return pickup date<Required /></span><input type="date" name="return_pickup_date" required /></label>
-          <label><span>Return pickup time (ET)<Required /></span><input type="time" name="return_pickup_time" required /></label>
+          <QuoteTimeField name="return_pickup_time" label="Return pickup time (ET)" />
         </div>
         <div className="quote-address-pair">
           <QuoteAddressField inputRef={returnAddressRef} name="return_address" label="Return pickup address"

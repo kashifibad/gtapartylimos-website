@@ -23,6 +23,46 @@
 .quote-back { padding: .6rem 1.1rem; }
 .quote-continue { margin-top: 1rem; }
 .quote-stepped-form [role="status"]:empty { display: none; }
+
+.quote-datetime-row { align-items: start; }
+.quote-time-field { display: grid; gap: 7px; min-width: 0; }
+.quote-time-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.quote-time-clock { position: relative; min-width: 0; }
+.quote-time-clock > input { padding-right: 40px; }
+.quote-time-toggle {
+  position: absolute; inset: 1px 1px 1px auto; width: 36px;
+  display: grid; place-items: center; color: var(--ivory);
+  background: transparent; border: 0; border-radius: 0 7px 7px 0;
+}
+.quote-time-toggle:hover { background: rgba(216, 181, 109, .14); }
+.quote-time-toggle svg { width: 16px; height: 16px; }
+.quote-time-menu {
+  position: absolute; z-index: 15; top: calc(100% + 4px); left: 0;
+  width: max(100%, 112px); margin: 0; padding: 4px;
+  border: 1px solid rgba(216, 181, 109, .3); border-radius: 8px;
+  background: #161514; box-shadow: var(--shadow); color: var(--ivory);
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; list-style: none;
+}
+.quote-time-menu.is-above { top: auto; bottom: calc(100% + 4px); }
+.quote-time-menu [role="option"] {
+  display: grid; align-items: center; min-height: 40px; padding: 7px;
+  border-radius: 4px; white-space: nowrap; font-size: .85rem; cursor: pointer;
+}
+.quote-time-menu [aria-selected="true"] { background: rgba(216, 181, 109, .16); color: var(--gold-2); }
+.quote-time-period {
+  display: flex; min-width: 0; height: 48px; margin: 0; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .13); border-radius: 8px;
+}
+.quote-time-period label { position: relative; display: flex; cursor: pointer; }
+.quote-time-period label + label { border-left: 1px solid rgba(255, 255, 255, .13); }
+.quote-time-period input { min-height: 0; }
+.quote-time-period span {
+  display: grid; min-width: 36px; place-items: center; padding: 2px 4px; font-size: .75rem;
+}
+.quote-time-period input:checked + span { background: rgba(216, 181, 109, .18); color: var(--gold-2); }
+.quote-time-period input:focus-visible + span { outline: 2px solid var(--gold-2); outline-offset: -2px; }
+.quote-time-error { color: #ffaba4; font-size: .78rem; line-height: 1.45; }
+
 @media (max-width: 560px) {
   .quote-contact-grid { grid-template-columns: minmax(0, 1fr); }
   .quote-stepped-form :is(input, select, textarea) { font-size: 16px; }
