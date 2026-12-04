@@ -5,7 +5,6 @@ import { parseQuoteTime } from './quote-time';
 import { buildLimosQuoteNotification, estimateLimosQuote } from './quote-notification';
 import { airportTransferService, returnFollowsPickup } from './quote-rules';
 import { applyGrowthSeo } from './growth-seo/metadata.mjs';
-import { createRoot } from 'react-dom/client';
 import {
   ArrowRight,
   BadgeCheck,
@@ -37,6 +36,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import './styles.css';
 import GrowthBlog from './growth-blog/GrowthBlog';
+import type { DirectArticlePage } from './growth-blog/GrowthBlog';
 import LatestArticles from './growth-blog/LatestArticles';
 import { config as blogConfig } from './growth-blog/config';
 
@@ -730,8 +730,8 @@ const titleFromPath = (href: string) =>
     .replace(/-/g, ' ')
     .replace(/\b\w/g, (character: string) => character.toUpperCase());
 
-function App() {
-  const [path, setPath] = useState(normalizePath);
+export default function App({ directArticle }: { directArticle?: DirectArticlePage }) {
+  const [path, setPath] = useState(() => directArticle?.path ?? normalizePath());
 
   useEffect(() => {
     const onPop = () => setPath(normalizePath());
@@ -740,6 +740,7 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (path === directArticle?.path) return;
     document.title = routeTitles[path] ?? 'GTA Party Limos';
     const cleanupGrowthSeo = applyGrowthSeo(path);
     if (window.location.hash) {
@@ -750,10 +751,10 @@ function App() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return cleanupGrowthSeo;
-  }, [path]);
+  }, [path, directArticle?.path]);
 
   const navigate = (href: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (href.startsWith('tel:') || href.startsWith('mailto:') || href.startsWith('http')) return;
+    if (directArticle || href.startsWith('tel:') || href.startsWith('mailto:') || href.startsWith('http')) return;
     event.preventDefault();
     const nextPath = href === '/' ? '/' : href.replace(/\/+$/, '');
     window.history.pushState({}, '', nextPath);
@@ -766,7 +767,7 @@ function App() {
     <>
       <Header navigate={navigate} activePath={path} />
       <main>
-        <GrowthBlog pathname={path}>
+        <GrowthBlog pathname={path} directArticle={directArticle}>
         {path === '/' && <HomePage navigate={navigate} />}
         {path === '/fleet' && <FleetPage navigate={navigate} />}
         {path === '/services' && <ServicesPage navigate={navigate} />}
@@ -2212,9 +2213,3 @@ function MobileCta({ navigate }: { navigate: (href: string) => (event: React.Mou
     </div>
   );
 }
-
-createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);

@@ -2,9 +2,32 @@ import React,{useEffect,useState} from 'react';
 import {articleJsonLd} from './content-adapter.mjs';
 import {config} from './config';import {route,readBlog,blogBackHref} from './client';import './growth-blog.css';
 import BlogIndex from './BlogIndex';
-import BlogArticle from './BlogArticle';
+import BlogArticle, { toArticleView } from './BlogArticle';
+import type { ArticleView } from './BlogArticle';
 type Result=Awaited<ReturnType<typeof readBlog>>;
-export default function GrowthBlog({pathname,children}:{pathname:string;children?:React.ReactNode}){
+export type DirectArticlePage = { path: string; backHref: string; status: 200 | 404 | 410 | 503; article?: ArticleView };
+
+function ArticleState({ status, backHref }: { status: 404 | 410 | 503; backHref: string }) {
+ return <section className="growth-native-blog">
+  <h1>{status === 503 ? 'Articles temporarily unavailable' : status === 410 ? 'Article no longer available' : 'Article not found'}</h1>
+  {status === 503 && <p role="status">Please try again shortly.</p>}
+  <a href={backHref}>Back to blog</a>
+ </section>;
+}
+
+export default function GrowthBlog({ pathname, directArticle, children }: {
+ pathname: string; directArticle?: DirectArticlePage; children?: React.ReactNode;
+}){
+ if (directArticle?.path === pathname) {
+  if (directArticle.status === 200 && directArticle.article) {
+   return <BlogArticle article={directArticle.article} backHref={directArticle.backHref} />;
+  }
+  return <ArticleState status={directArticle.status === 200 ? 503 : directArticle.status} backHref={directArticle.backHref} />;
+ }
+ return <LiveGrowthBlog pathname={pathname}>{children}</LiveGrowthBlog>;
+}
+
+function LiveGrowthBlog({pathname,children}:{pathname:string;children?:React.ReactNode}){
  const [search,setSearch]=useState(()=>window.location.search),[loaded,setLoaded]=useState<{key:string;value:Result}|null>(null);
  const selected=route(pathname),key=pathname+search;
  useEffect(()=>{const update=()=>setSearch(window.location.search);window.addEventListener('popstate',update);return()=>window.removeEventListener('popstate',update);},[]);
@@ -27,7 +50,7 @@ export default function GrowthBlog({pathname,children}:{pathname:string;children
  if(selected.kind==='index')return <BlogIndex status={value===undefined?'loading':value?.available?'ready':'unavailable'}
   page={value?.page} pages={value?.pages} articles={value?.articles}/>;
  if(value===undefined)return <section className="growth-native-blog" aria-busy="true"><h1>Articles</h1><p role="status">Loading articles…</p></section>;
- if(!value?.available)return <section className="growth-native-blog"><h1>Articles temporarily unavailable</h1><p role="status">Please try again shortly. No older copy has been substituted.</p></section>;
- if(!article)return <section className="growth-native-blog"><h1>Article not found</h1><a href={blogBackHref()}>Back to blog</a></section>;
- return <BlogArticle article={article}/>;
+ if(!value?.available)return <ArticleState status={value && 'gone' in value && value.gone ? 410 : 503} backHref={blogBackHref()}/>;
+ if(!article)return <ArticleState status={404} backHref={blogBackHref()}/>;
+ return <BlogArticle article={toArticleView(article)} backHref={blogBackHref()}/>;
 }

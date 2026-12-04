@@ -315,7 +315,7 @@ export async function readArticleFeed({ endpoint, canonicalOrigin, slug, limit =
     try {
         const response = await transport(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000) });
         if (response.status === 410)
-            return { available: false, articles: [], total: 0 };
+            return { available: false, articles: [], total: 0, gone: true };
         if (response.status === 404 && slug !== undefined)
             return { available: true, articles: [], total: 0 };
         if (!response.ok || !response.headers.get('content-type')?.includes('application/json') || Number(response.headers.get('content-length') || 0) > 10000000)

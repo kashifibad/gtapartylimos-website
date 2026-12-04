@@ -1,13 +1,26 @@
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Clock } from 'lucide-react';
 import { articlePublicBody } from './content-adapter.mjs';
 import type { Article } from './content-adapter.mjs';
-import { blogBackHref } from './client';
-import { blogReadingMinutes, displayBlogTitle, formatBlogDate } from './blog-presentation';
+import { blogReadingMinutes, formatBlogDate } from './blog-presentation';
 
-function formatArticleBody(article: Article) {
+export function toArticleView(article: Article) {
+  return {
+    title: article.title,
+    summary: article.excerpt || article.meta_description,
+    publishedAt: article.published_at,
+    date: formatBlogDate(article.published_at),
+    minutes: blogReadingMinutes(article.body, article.word_count, article.reading_minutes),
+    marker: [article.id, article.version, article.fingerprint].join(':'),
+    body: articlePublicBody(article),
+  };
+}
+
+export type ArticleView = ReturnType<typeof toArticleView>;
+
+function formatArticleBody(body: string) {
   const template = document.createElement('template');
-  template.innerHTML = articlePublicBody(article);
+  template.innerHTML = body;
   const fragment = template.content;
 
   // The public renderer escapes article content. Format emphasis only in its text nodes.
@@ -43,29 +56,32 @@ function formatArticleBody(article: Article) {
   return template.innerHTML;
 }
 
-export default function BlogArticle({ article }: { article: Article }) {
-  const markup = useMemo(() => ({ __html: formatArticleBody(article) }), [article]);
-  const backHref = blogBackHref();
-  const minutes = blogReadingMinutes(article.body, article.word_count, article.reading_minutes);
+export default function BlogArticle({ article, backHref }: { article: ArticleView; backHref: string }) {
+  // Growth verifies the original approved HTML. Enhance typography after hydration.
+  const [formatted, setFormatted] = useState<{ source: string; html: string }>();
+  useEffect(() => {
+    setFormatted({ source: article.body, html: formatArticleBody(article.body) });
+  }, [article.body]);
+  const html = formatted?.source === article.body ? formatted.html : article.body;
 
   return <article className="limos-blog-article" aria-labelledby="limos-article-title"
-    data-growth-article={[article.id, article.version, article.fingerprint].join(':')}>
+    data-growth-article={article.marker}>
     <header className="limos-article-hero">
       <img src="/assets/img/hero-limo-v2.jpg" alt="" width="1600" height="900" fetchPriority="high" />
       <div className="container limos-article-intro">
         <a href={backHref} className="button secondary limos-article-back"><ArrowLeft aria-hidden="true" /> Back to blog</a>
         <p className="eyebrow">GTA Party Limos Blog</p>
-        <h1 id="limos-article-title">{displayBlogTitle(article.title)}</h1>
-        {(article.excerpt || article.meta_description) && <p className="limos-article-summary">{article.excerpt || article.meta_description}</p>}
+        <h1 id="limos-article-title">{article.title}</h1>
+        {article.summary && <p className="limos-article-summary">{article.summary}</p>}
         <div className="limos-blog-card-meta limos-article-meta">
-          <span><CalendarDays aria-hidden="true" /><time dateTime={article.published_at}>{formatBlogDate(article.published_at)}</time></span>
-          {minutes && <span><Clock aria-hidden="true" /> {minutes} min read</span>}
+          <span><CalendarDays aria-hidden="true" /><time dateTime={article.publishedAt}>{article.date}</time></span>
+          {article.minutes && <span><Clock aria-hidden="true" /> {article.minutes} min read</span>}
         </div>
       </div>
     </header>
     <div className="limos-article-reading">
       <div className="container">
-        <div className="limos-article-prose" data-growth-body dangerouslySetInnerHTML={markup} />
+        <div className="limos-article-prose" data-growth-body="" dangerouslySetInnerHTML={{ __html: html }} />
         <footer className="limos-article-footer">
           <a className="button primary" href="/book-now">Request a Quote <ArrowRight aria-hidden="true" /></a>
         </footer>

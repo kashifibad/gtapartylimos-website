@@ -6,10 +6,10 @@ export function blogPageHref(page: number) {
  return config.index + (page > 1 ? '?page=' + page : '');
 }
 
-export function blogBackHref() {
+export function blogBackHref(referrer = document.referrer, origin = window.location.origin) {
  try {
-  const from = new URL(document.referrer);
-  if (from.origin === window.location.origin && route(from.pathname)?.kind === 'index') {
+  const from = new URL(referrer);
+  if (from.origin === origin && route(from.pathname)?.kind === 'index') {
    return blogPageHref(pageNumber(from.searchParams.get('page')));
   }
  } catch { /* The article may have been opened directly. */ }
@@ -22,7 +22,7 @@ async function requestArticles(options: {slug:string} | {limit:number;offset:num
  return readArticleFeed({endpoint:config.endpoint,canonicalOrigin:config.website,...options,expectedSiteId:config.site_id,requireAttestation:true,transport:safeTransport});
 }
 
-function hasValidArticlePaths(articles: Article[]) {
+export function hasValidArticlePaths(articles: Article[]) {
  return articles.every(article => article.canonical_url === config.website + config.prefix + article.slug + '/');
 }
 
