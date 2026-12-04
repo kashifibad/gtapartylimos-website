@@ -2,6 +2,10 @@
 command = "npm run build"
 publish = "dist"
 
+[build.environment]
+# Only the existing public, HTTP-referrer-restricted Maps browser key.
+SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyD2rXROQctpl-llSE34SBF3jxD31tzDGwA"
+
 # This edge route belongs to the existing Bolt site, as in the Kingston site.
 [[edge_functions]]
 function = "limos-article"
